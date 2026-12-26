@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -50,12 +51,21 @@ func main() {
 	}
 	log.Printf("secret store backend: %s", *backend)
 
-	verifier, err := verify.NewVerifier()
+	verifier, err := verify.NewVerifier(nil, verify.Policy{})
 	if err != nil {
 		log.Fatalf("keyserver: %v", err)
 	}
 	gateway := &server{
-		verify: verifier.VerifyV3,
+		verify: func(document, nonce []byte, repo string) (attestationProof, error) {
+			report, err := verifier.VerifyV3(document, nonce, verify.Pin{Repo: repo})
+			if err != nil {
+				return nil, err
+			}
+			if report == nil || report.VerifiedFacts == nil {
+				return nil, fmt.Errorf("verifier returned no verified facts")
+			}
+			return report.VerifiedFacts, nil
+		},
 		policy: policy,
 		store:  store,
 		nonces: newNonceStore(),
